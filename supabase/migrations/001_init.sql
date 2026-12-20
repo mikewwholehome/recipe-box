@@ -140,7 +140,7 @@ create or replace function public.reset_invite_code(gid uuid)
 returns text
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   new_code text := encode(gen_random_bytes(9), 'hex');
@@ -249,3 +249,9 @@ create policy "recipes_delete" on public.recipes for delete to authenticated
 revoke all on public.profiles, public.groups, public.group_members, public.recipes from anon;
 revoke execute on function public.join_group(text), public.reset_invite_code(uuid) from anon, public;
 grant execute on function public.join_group(text), public.reset_invite_code(uuid) to authenticated;
+
+-- Trigger functions are not callable directly; helpers only by signed-in users.
+alter function public.touch_updated_at() set search_path = public;
+revoke execute on function public.handle_new_user(), public.handle_new_group() from public, anon, authenticated;
+revoke execute on function public.is_group_member(uuid), public.shares_group_with(uuid) from public, anon;
+grant execute on function public.is_group_member(uuid), public.shares_group_with(uuid) to authenticated;
