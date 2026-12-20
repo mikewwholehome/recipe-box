@@ -146,7 +146,9 @@ async function joinPendingInvite() {
     return false;
   }
   await loadProfileAndGroups();
-  toast("You joined the group. Its recipes are now in your library.");
+  toast(isApproved()
+    ? "You joined the group. Its recipes are now in your library."
+    : "You're in the group. You'll see its recipes once your account is approved.", 6000);
   return true;
 }
 
@@ -228,6 +230,109 @@ function viewSignIn(message) {
       emailForm,
       codeForm,
       status,
+    ),
+  );
+}
+
+// ------------------------------------------------------------ approval
+
+function isApproved() {
+  return Boolean(state.profile && state.profile.approved);
+}
+
+function isAdmin() {
+  return Boolean(state.profile && state.profile.approved && state.profile.is_admin);
+}
+
+function viewPending() {
+  nav.hidden = true;
+  render(
+    h("section", { class: "card narrow" },
+      h("h1", {}, "Waiting for approval"),
+      h("p", {}, "Thanks for signing up! The owner of this Recipe Box needs to approve your account before you can see or add recipes."),
+      h("p", { class: "muted small" }, `Signed in as ${state.user.email || "you"}.`),
+      h("div", { class: "actions" },
+        h("button", {
+          class: "btn btn-primary",
+          type: "button",
+          onclick: async () => {
+            await loadProfileAndGroups();
+            if (isApproved()) {
+              toast("You're approved. Welcome!");
+              navigate("#/");
+            } else {
+              toast("Not approved yet.");
+            }
+          },
+        }, "Check again"),
+        h("button", { class: "btn btn-ghost", type: "button", onclick: () => supabase.auth.signOut() }, "Sign out"),
+      ),
+    ),
+  );
+}
+
+async function updatePendingBadge() {
+  const link = nav.querySelector('a[href="#/groups"]');
+  if (!link) return;
+  if (!isAdmin()) {
+    link.textContent = "Friends";
+    return;
+  }
+  const { data } = await supabase.rpc("list_pending_users");
+  const n = (data || []).length;
+  link.textContent = n ? `Friends (${n} waiting)` : "Friends";
+}
+
+function pendingCard(pending) {
+  if (!pending.length) return null;
+  return h("section", { class: "card notice-card" },
+    h("h2", {}, `Waiting for your approval (${pending.length})`),
+    h("p", { class: "muted small" }, "Approve people you know. Turning someone away deletes their sign-up."),
+    h("ul", { class: "pending-list" },
+      pending.map((p) =>
+        h("li", {},
+          h("div", {},
+            h("strong", {}, p.display_name || "New person"),
+            h("div", { class: "muted small" }, p.email || ""),
+          ),
+          h("div", { class: "actions" },
+            h("button", {
+              class: "btn btn-primary btn-small",
+              type: "button",
+              onclick: async () => {
+                const { error } = await supabase.rpc("approve_user", { uid: p.id });
+                if (error) toast(errorMessage(error));
+                else {
+                  toast(`${p.display_name || "They"} can use Recipe Box now.`);
+                  viewGroups();
+                }
+              },
+            }, "Approve"),
+            h("button", {
+              class: "btn btn-ghost btn-small danger",
+              type: "button",
+              onclick: async (e) => {
+                const btn = e.currentTarget;
+                if (btn.dataset.confirm !== "1") {
+                  btn.dataset.confirm = "1";
+                  btn.textContent = "Tap again to turn away";
+                  setTimeout(() => {
+                    btn.dataset.confirm = "";
+                    btn.textContent = "Turn away";
+                  }, 4000);
+                  return;
+                }
+                const { error } = await supabase.rpc("reject_user", { uid: p.id });
+                if (error) toast(errorMessage(error));
+                else {
+                  toast("Sign-up removed.");
+                  viewGroups();
+                }
+              },
+            }, "Turn away"),
+          ),
+        )
+      ),
     ),
   );
 }
@@ -823,6 +928,12 @@ async function viewGroups() {
   await loadProfileAndGroups();
   const { data: members } = await supabase.from("group_members").select("group_id,user_id,role");
   const names = await loadNames((members || []).map((m) => m.user_id));
+  let pending = [];
+  if (isAdmin()) {
+    const { data } = await supabase.rpc("list_pending_users");
+    pending = data || [];
+  }
+  updatePendingBadge();
 
   const nameForm = h("form", { class: "inline-form" },
     h("label", {}, "Your name (friends see this)",
@@ -915,6 +1026,7 @@ async function viewGroups() {
         h("p", { class: "muted" }, "Everyone in a group can see the recipes shared with it and copy them to their own collection. Only the person who added a recipe can change it."),
         nameForm,
       ),
+      pendingCard(pending),
       ...groupCards,
       h("section", { class: "card" }, createForm),
     ),
@@ -934,6 +1046,8 @@ function route() {
     joinPendingInvite().then(() => navigate("#/"));
     return;
   }
+
+  if (state.user && !isApproved()) return viewPending();
 
   const imported = /^\/import\/(.+)$/s.exec(hash);
   if (imported) {
@@ -1000,6 +1114,7 @@ async function onSignedIn(session) {
     if (location.hash.startsWith("#/join/")) location.replace("#/");
   }
   route();
+  if (isApproved()) updatePendingBadge();
 }
 
 async function start() {

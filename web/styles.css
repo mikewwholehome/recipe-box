@@ -28,6 +28,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 
 html { -webkit-text-size-adjust: 100%; }
 
@@ -179,4 +180,11 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
   .card, .recipe-body { padding: 16px; }
   .brand { font-size: 1rem; }
   .nav .btn-small { padding: 6px 10px; }
+}
+
+.notice-card { border-color: var(--accent); }
+.pending-list { list-style: none; padding: 0; margin: 0; }
+.pending-list li {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 10px 0; border-top: 1px solid var(--line);
 }

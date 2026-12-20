@@ -152,8 +152,8 @@ export function validSteps(value) {
 }
 
 // Supabase has already checked the token's signature (verify_jwt). The
-// public anon key is also a valid token, so make sure a person is signed in;
-// this keeps strangers from spending the Claude credits.
+// public anon key is also a valid token, so make sure a person is signed in
+// and approved; this keeps strangers from spending the Claude credits.
 export function isSignedInUser(req) {
   const auth = req.headers.get("authorization") || "";
   const token = auth.replace(/^Bearer\s+/i, "");
@@ -167,10 +167,33 @@ export function isSignedInUser(req) {
   }
 }
 
+// Ask the database whether this person's account has been approved.
+// Fails closed: any error means "not approved".
+async function isApprovedUser(req) {
+  const base = Deno.env.get("SUPABASE_URL");
+  const key = Deno.env.get("SUPABASE_ANON_KEY") || req.headers.get("apikey");
+  if (!base || !key) return false;
+  try {
+    const res = await fetch(`${base}/rest/v1/rpc/is_approved`, {
+      method: "POST",
+      headers: {
+        apikey: key,
+        Authorization: req.headers.get("authorization") || "",
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+    });
+    return res.ok && (await res.json()) === true;
+  } catch {
+    return false;
+  }
+}
+
 export async function handleRequest(req) {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
   if (req.method !== "POST") return json({ error: "Use POST" }, 405);
   if (!isSignedInUser(req)) return json({ error: "Sign in first" }, 401);
+  if (!(await isApprovedUser(req))) return json({ error: "Your account is waiting for approval." }, 403);
 
   let body;
   try {
