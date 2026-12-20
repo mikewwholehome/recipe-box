@@ -1,12 +1,14 @@
 // Run with: node --test tests/*.test.mjs
-import { test } from "node:test";
-import assert from "node:assert/strict";
 import {
   formatDuration,
-  isBlockedHost,
   normalizeInstructions,
   parseRecipeFromHtml,
-} from "../supabase/functions/import-recipe/index.ts";
+  recipeFromNode,
+} from "../web/recipe-parser.js";
+import { isBlockedHost } from "../supabase/functions/import-recipe/index.ts";
+import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+import { test } from "node:test";
 
 const page = (jsonld, extra = "") =>
   `<!doctype html><html><head><title>Page title</title>${extra}
@@ -117,4 +119,22 @@ test("blocks private network hosts", () => {
   for (const h of ["www.allrecipes.com", "8.8.8.8", "172.32.0.1"]) {
     assert.equal(isBlockedHost(h), false, h);
   }
+});
+
+test("builds a recipe from a node sent by the bookmark", () => {
+  const { found, recipe } = recipeFromNode(
+    { "@type": "Recipe", name: "Pie", recipeIngredient: ["flour"], recipeInstructions: [{ text: "Bake." }] },
+    "https://ex.com/pie",
+    { ogImage: "/pie.jpg" },
+  );
+  assert.equal(found, true);
+  assert.equal(recipe.image_url, "https://ex.com/pie.jpg");
+  assert.deepEqual(recipe.instructions, ["Bake."]);
+  assert.equal(recipeFromNode(null, "https://ex.com/", { ogTitle: "X" }).recipe.title, "X");
+});
+
+test("the Edge Function's parser copy matches the website's", () => {
+  const a = readFileSync(new URL("../web/recipe-parser.js", import.meta.url), "utf8");
+  const b = readFileSync(new URL("../supabase/functions/import-recipe/recipe-parser.js", import.meta.url), "utf8");
+  assert.equal(a, b, "run scripts/sync-parser.sh");
 });

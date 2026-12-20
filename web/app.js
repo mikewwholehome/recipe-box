@@ -1,6 +1,8 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.120.1";
 import { GOOGLE_SIGN_IN, SUPABASE_ANON_KEY, SUPABASE_URL } from "./config.js";
 import { ScreenAwake, VoiceControl, voiceSupported } from "./voice.js";
+import { bookmarkletCode, decodeImport } from "./bookmarklet.js";
+import { recipeFromNode } from "./recipe-parser.js";
 
 const configured = !SUPABASE_URL.includes("YOUR-PROJECT") && !SUPABASE_ANON_KEY.startsWith("YOUR-");
 const supabase = configured
@@ -389,6 +391,7 @@ function viewAdd(prefillUrl = "") {
         // keep generic message
       }
       status.textContent = msg;
+      document.getElementById("bookmark")?.scrollIntoView({ behavior: "smooth" });
       return;
     }
     state.draft = { ...blankRecipe(), ...data.recipe, warnings: data.warnings || [] };
@@ -416,9 +419,62 @@ function viewAdd(prefillUrl = "") {
         },
       }, "Type or paste it in yourself"),
     ),
+    bookmarkCard(),
   );
 
   if (prefillUrl) doImport();
+}
+
+function appUrl() {
+  return location.origin + location.pathname;
+}
+
+function bookmarkCard() {
+  const code = bookmarkletCode(appUrl());
+  return h("section", { class: "card narrow", id: "bookmark" },
+    h("h2", {}, "Save from any recipe page"),
+    h("p", {}, "Some big recipe sites don't allow automatic imports. For those, add a \"Save to Recipe Box\" bookmark once. Then open any recipe and tap the bookmark to save it."),
+    h("details", {},
+      h("summary", {}, "Set it up on Android (Chrome)"),
+      h("ol", { class: "small" },
+        h("li", {}, "Tap the button below to copy the bookmark code."),
+        h("li", {}, "In Chrome, tap ⋮ then the ☆ star to bookmark this page, then tap Edit."),
+        h("li", {}, "Change the name to Save to Recipe Box. Delete the address and paste the code you copied. Save."),
+        h("li", {}, "To use it: on a recipe page, tap the address bar, type Save to Recipe Box, and tap the bookmark in the suggestions."),
+      ),
+    ),
+    h("details", {},
+      h("summary", {}, "Set it up on a laptop"),
+      h("p", { class: "small" }, "Show the bookmarks bar (Ctrl+Shift+B), then drag this button onto it:"),
+      h("a", { class: "btn btn-ghost btn-small", href: code, onclick: (e) => e.preventDefault() }, "Save to Recipe Box"),
+    ),
+    h("button", {
+      class: "btn btn-primary btn-small",
+      type: "button",
+      onclick: async () => {
+        try {
+          await navigator.clipboard.writeText(code);
+          toast("Bookmark code copied.");
+        } catch {
+          toast("Couldn't copy. Long-press the laptop button's link instead.");
+        }
+      },
+    }, "Copy bookmark code"),
+  );
+}
+
+function startImportFromBookmark(encoded) {
+  let data;
+  try {
+    data = decodeImport(encoded);
+  } catch {
+    toast("That recipe couldn't be read.");
+    navigate("#/add");
+    return;
+  }
+  const result = recipeFromNode(data.node, data.url, data.meta || {});
+  state.draft = { ...blankRecipe(), ...result.recipe, warnings: result.warnings };
+  location.replace("#/new");
 }
 
 // ------------------------------------------------------------------ editor
@@ -864,8 +920,24 @@ function route() {
     return;
   }
 
+  const imported = /^\/import\/(.+)$/s.exec(hash);
+  if (imported) {
+    if (!state.user) {
+      localStorage.setItem("pendingImport", imported[1]);
+      return viewSignIn("Sign in to save this recipe.");
+    }
+    nav.hidden = false;
+    return startImportFromBookmark(imported[1]);
+  }
+
   if (!state.user) return viewSignIn();
   nav.hidden = false;
+
+  const pendingImport = localStorage.getItem("pendingImport");
+  if (pendingImport) {
+    localStorage.removeItem("pendingImport");
+    return startImportFromBookmark(pendingImport);
+  }
 
   let m;
   if (hash === "/") return viewLibrary();
