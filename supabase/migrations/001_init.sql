@@ -245,8 +245,16 @@ create policy "recipes_update" on public.recipes for update to authenticated
 create policy "recipes_delete" on public.recipes for delete to authenticated
   using (owner_id = auth.uid());
 
--- Signed-out visitors get nothing.
-revoke all on public.profiles, public.groups, public.group_members, public.recipes from anon;
+-- Table privileges. Newer Supabase projects grant nothing by default, so
+-- give signed-in users only what the app uses (the rules above still
+-- decide which rows). Signed-out visitors get nothing. No TRUNCATE, which
+-- would skip the row rules.
+revoke all on public.profiles, public.groups, public.group_members, public.recipes from authenticated, anon;
+grant select, update on public.profiles to authenticated;
+grant select, insert, update, delete on public.groups to authenticated;
+grant select, delete on public.group_members to authenticated;
+grant select, insert, update, delete on public.recipes to authenticated;
+grant all on public.profiles, public.groups, public.group_members, public.recipes to service_role;
 revoke execute on function public.join_group(text), public.reset_invite_code(uuid) from anon, public;
 grant execute on function public.join_group(text), public.reset_invite_code(uuid) to authenticated;
 
