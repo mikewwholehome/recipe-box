@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#b4532a">
+  <meta name="description" content="Save recipes from any website and cook hands-free.">
+  <title>Recipe Box</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a href="#/" class="brand" aria-label="Recipe Box home">
+      <img src="icons/icon.svg" alt="" width="28" height="28"> Recipe Box
+    </a>
+    <nav id="nav" class="nav" hidden>
+      <a href="#/add" class="btn btn-primary btn-small">+ Add</a>
+      <a href="#/groups" class="btn btn-ghost btn-small">Friends</a>
+      <button id="signout" class="btn btn-ghost btn-small" type="button">Sign out</button>
+    </nav>
+  </header>
+
+  <main id="app" class="container" tabindex="-1">
+    <p class="muted center">Loading…</p>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

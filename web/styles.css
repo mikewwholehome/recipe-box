@@ -1,0 +1,182 @@
+:root {
+  --bg: #fbf7f2;
+  --card: #ffffff;
+  --text: #2a2420;
+  --muted: #6f655d;
+  --line: #e7ddd2;
+  --accent: #b4532a;
+  --accent-dark: #8f3f1e;
+  --accent-soft: #fbe9df;
+  --danger: #b3261e;
+  --radius: 14px;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1b1816;
+    --card: #262220;
+    --text: #f2ece6;
+    --muted: #b3a89e;
+    --line: #3a3430;
+    --accent: #e07a4a;
+    --accent-dark: #f09a6e;
+    --accent-soft: #3a2a22;
+    --danger: #ff8a80;
+    color-scheme: dark;
+  }
+}
+
+* { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.5;
+  font-size: 17px;
+}
+
+a { color: var(--accent); }
+
+h1 { font-size: 1.6rem; line-height: 1.25; margin: 0.2em 0 0.4em; }
+h2 { font-size: 1.25rem; margin: 0 0 0.6em; }
+h3 { font-size: 1.05rem; margin: 0; line-height: 1.3; }
+
+.container { max-width: 900px; margin: 0 auto; padding: 16px; outline: none; }
+
+.topbar {
+  position: sticky; top: 0; z-index: 10;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 10px 16px; background: var(--card); border-bottom: 1px solid var(--line);
+}
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 1.1rem; color: var(--text); text-decoration: none; }
+.nav { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+
+.card {
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 20px; margin-bottom: 16px;
+}
+.narrow { max-width: 520px; margin-left: auto; margin-right: auto; }
+.stack > * + * { margin-top: 14px; }
+.stack { display: block; }
+.center { text-align: center; }
+.muted { color: var(--muted); }
+.small { font-size: 0.9rem; }
+.error { color: var(--danger); }
+.hint { display: block; font-weight: 400; font-size: 0.85rem; color: var(--muted); }
+
+.notice {
+  background: var(--accent-soft); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px;
+}
+.notice p { margin: 0.2em 0; }
+
+.divider { display: flex; align-items: center; gap: 10px; color: var(--muted); margin: 18px 0; }
+.divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+
+label { display: block; font-weight: 600; font-size: 0.95rem; }
+input, textarea, select {
+  display: block; width: 100%; margin-top: 6px; padding: 12px; font: inherit; font-weight: 400;
+  color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
+}
+textarea { resize: vertical; line-height: 1.45; }
+input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 44px; padding: 10px 18px; border-radius: 999px; border: 1px solid transparent;
+  font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; white-space: nowrap;
+}
+.btn:disabled { opacity: 0.6; cursor: progress; }
+.btn-small { min-height: 38px; padding: 6px 14px; font-size: 0.95rem; }
+.btn-primary { background: var(--accent); color: #fff; }
+.btn-primary:hover { background: var(--accent-dark); }
+.btn-ghost { background: transparent; color: var(--text); border-color: var(--line); }
+.btn-google { width: 100%; background: var(--card); color: var(--text); border-color: var(--line); }
+.danger { color: var(--danger); }
+
+.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.row { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; }
+.inline-form { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+.inline-form label { flex: 1 1 220px; }
+.invite { display: flex; gap: 8px; align-items: center; margin: 10px 0; }
+.invite input { margin: 0; font-size: 0.85rem; }
+
+.toolbar { margin-bottom: 10px; }
+.toolbar input { margin: 0; }
+.chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 12px; }
+.chip {
+  flex: none; padding: 6px 14px; min-height: 36px; border-radius: 999px; border: 1px solid var(--line);
+  background: var(--card); color: var(--text); font: inherit; font-size: 0.95rem; cursor: pointer;
+}
+.chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+.recipe-card {
+  display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line);
+  border-radius: var(--radius); overflow: hidden; color: var(--text); text-decoration: none;
+}
+.recipe-card img, .recipe-card .placeholder { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--accent-soft); }
+.recipe-card .placeholder { display: flex; align-items: center; justify-content: center; font-size: 3rem; }
+.recipe-card-body { padding: 12px 14px; }
+.recipe-card-body p { margin: 4px 0 0; }
+.empty { grid-column: 1 / -1; text-align: center; padding: 40px 0; }
+
+/* Cooking view */
+.recipe { padding-bottom: 120px; }
+.recipe > .actions { margin-bottom: 12px; }
+.recipe-body { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
+.recipe-body h1 { font-size: 1.6em; }
+.recipe-body .small { font-size: 0.8em; }
+.hero { width: 100%; max-height: 360px; object-fit: cover; border-radius: 10px; margin-bottom: 10px; }
+.meta { font-weight: 600; white-space: pre-wrap; }
+.description, .notes { white-space: pre-wrap; }
+.block { margin-top: 1.6em; scroll-margin-top: 70px; }
+.block h2 { font-size: 1.25em; }
+.ingredients { list-style: none; padding: 0; margin: 0; }
+.ingredients li { padding: 0.35em 0; border-bottom: 1px dashed var(--line); }
+.ingredients label { display: flex; gap: 0.6em; align-items: flex-start; font-weight: 400; font-size: 1em; cursor: pointer; }
+.ingredients input { width: 1.3em; height: 1.3em; margin: 0.15em 0 0; flex: none; accent-color: var(--accent); }
+.ingredients input:checked + span { text-decoration: line-through; color: var(--muted); }
+.subhead { font-weight: 700; padding-top: 0.8em !important; border-bottom: none !important; list-style: none; }
+.steps { list-style: none; padding: 0; margin: 0; }
+.step {
+  display: flex; gap: 0.7em; padding: 0.7em; margin: 0 -0.7em; border-radius: 10px; cursor: pointer;
+  scroll-margin: 90px;
+}
+.step-num {
+  flex: none; width: 1.8em; height: 1.8em; border-radius: 50%; background: var(--accent-soft); color: var(--accent-dark);
+  display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.9em;
+}
+.step.current { background: var(--accent-soft); outline: 2px solid var(--accent); }
+.step.current .step-num { background: var(--accent); color: #fff; }
+
+.voicebar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+  display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  background: var(--card); border-top: 1px solid var(--line);
+}
+.mic { background: var(--bg); color: var(--text); border-color: var(--line); min-width: 150px; }
+.mic.on { background: var(--accent); color: #fff; border-color: var(--accent); animation: pulse 2s infinite; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 6px var(--accent-soft); } }
+@media (prefers-reduced-motion: reduce) { .mic.on { animation: none; } }
+.heard { color: var(--muted); font-style: italic; flex: 1; min-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.voice-help summary { cursor: pointer; color: var(--accent); font-size: 0.9rem; }
+.voice-help p { margin: 6px 0 0; font-size: 0.9rem; max-width: 480px; }
+
+.toast {
+  position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); z-index: 20;
+  max-width: calc(100% - 32px); padding: 12px 18px; border-radius: 12px;
+  background: var(--text); color: var(--bg); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.2);
+}
+
+@media (max-width: 520px) {
+  .container { padding: 12px; }
+  .card, .recipe-body { padding: 16px; }
+  .brand { font-size: 1rem; }
+  .nav .btn-small { padding: 6px 10px; }
+}
