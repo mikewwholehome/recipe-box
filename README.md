@@ -46,19 +46,24 @@ never pauses.
    *Edge Functions > Deploy a new function > Via Editor*, named
    `import-recipe`, pasting `supabase/functions/import-recipe/index.ts`.
    Keep "Verify JWT" on.
-4. **Website settings.** Put the project URL and anon/publishable key from
+4. **Optional: tidy steps with Claude.** Add an Edge Function secret named
+   `ANTHROPIC_API_KEY` (*Edge Functions > Secrets*) holding a Claude API key
+   from platform.claude.com. Imported steps are then rewritten into plain,
+   concise directions by Claude Opus 5.5 (about 2 cents a recipe). Without
+   the secret, or if the call fails, the page's own steps are kept.
+5. **Website settings.** Put the project URL and anon/publishable key from
    *Project Settings > API* into `web/config.js`.
-5. **Sign-in links.** In *Authentication > URL Configuration*, set *Site URL*
+6. **Sign-in links.** In *Authentication > URL Configuration*, set *Site URL*
    to the website address (for example
    `https://YOUR-NAME.github.io/recipe-box/`) and add the same address under
    *Redirect URLs*.
-6. **Optional: sign-in codes.** In *Authentication > Emails > Magic Link*, add
+7. **Optional: sign-in codes.** In *Authentication > Emails > Magic Link*, add
    `<p>Or enter this code: {{ .Token }}</p>` so people can type a code instead
    of tapping the link.
-7. **Optional: Google sign-in.** Enable the Google provider under
+8. **Optional: Google sign-in.** Enable the Google provider under
    *Authentication > Sign In / Providers* (needs a Google Cloud OAuth client),
    then set `GOOGLE_SIGN_IN = true` in `web/config.js`.
-8. **Publish.** Push to GitHub and set *Settings > Pages > Source* to
+9. **Publish.** Push to GitHub and set *Settings > Pages > Source* to
    *GitHub Actions*. The workflow in `.github/workflows/pages.yml` publishes
    `web/` on every push.
 
