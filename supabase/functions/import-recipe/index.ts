@@ -3,8 +3,8 @@
 // POST { "url": "https://..." }  ->  { recipe: {...}, warnings: [...] }
 //
 // Fetches a recipe page and reads the schema.org Recipe data that most
-// recipe sites embed for Google (JSON-LD). Falls back to the page's title
-// and image when there is none, so the person can fill in the rest.
+// recipe sites embed for Google (JSON-LD). Only the ingredients and
+// instructions are returned.
 //
 // The parsing itself lives in recipe-parser.js (a copy of
 // web/recipe-parser.js). This file is plain JavaScript-compatible
