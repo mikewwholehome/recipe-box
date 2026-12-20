@@ -114,3 +114,21 @@ test("the Edge Function's parser copy matches the website's", () => {
   const b = readFileSync(new URL("../supabase/functions/import-recipe/recipe-parser.js", import.meta.url), "utf8");
   assert.equal(a, b, "run scripts/sync-parser.sh");
 });
+
+test("accepts only reasonable step lists for cleanup", async () => {
+  const { validSteps } = await import("../supabase/functions/import-recipe/index.ts");
+  assert.deepEqual(validSteps([" Mix. ", "", "Bake."]), ["Mix.", "Bake."]);
+  assert.equal(validSteps("Mix."), null);
+  assert.equal(validSteps([1, 2]), null);
+  assert.equal(validSteps(Array(201).fill("x")), null);
+  assert.equal(validSteps(["x".repeat(20001)]), null);
+});
+
+test("only signed-in people may use the importer", async () => {
+  const { isSignedInUser } = await import("../supabase/functions/import-recipe/index.ts");
+  const tok = (payload) => "x." + Buffer.from(JSON.stringify(payload)).toString("base64url") + ".y";
+  const req = (t) => new Request("https://x/", { method: "POST", headers: { authorization: `Bearer ${t}` } });
+  assert.equal(isSignedInUser(req(tok({ role: "authenticated", sub: "u1" }))), true);
+  assert.equal(isSignedInUser(req(tok({ role: "anon" }))), false);
+  assert.equal(isSignedInUser(req("sb_publishable_abc")), false);
+});

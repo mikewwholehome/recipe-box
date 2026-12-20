@@ -1,10 +1,12 @@
 // Supabase Edge Function: import-recipe
 //
-// POST { "url": "https://..." }  ->  { recipe: {...}, warnings: [...] }
+// POST { "url": "https://..." }     ->  { recipe: {...}, warnings: [...] }
+// POST { "instructions": [...] }     ->  { instructions: [...], cleaned }
 //
 // Fetches a recipe page and reads the schema.org Recipe data that most
 // recipe sites embed for Google (JSON-LD). Only the ingredients and
-// instructions are returned.
+// instructions are returned. When the ANTHROPIC_API_KEY secret is set, the
+// steps are rewritten into plain directions (see clean-steps.ts).
 //
 // The parsing itself lives in recipe-parser.js (a copy of
 // web/recipe-parser.js). This file is plain JavaScript-compatible
@@ -13,6 +15,8 @@
 import { parseRecipeFromHtml } from "./recipe-parser.js";
 
 const MAX_BYTES = 4 * 1024 * 1024;
+const MAX_STEPS = 200;
+const MAX_STEP_CHARS = 20000;
 const FETCH_TIMEOUT_MS = 15000;
 
 const CORS_HEADERS = {
@@ -122,14 +126,70 @@ function json(body, status = 200) {
   });
 }
 
+function cleanupEnabled() {
+  return typeof Deno !== "undefined" && Boolean(Deno.env.get("ANTHROPIC_API_KEY"));
+}
+
+// Rewrite steps with Claude when it's set up. Any failure keeps the
+// original steps, so an import never fails because of the cleanup.
+async function maybeCleanSteps(steps) {
+  if (!cleanupEnabled() || !steps.length) return { steps, cleaned: false };
+  try {
+    const { cleanSteps } = await import("./clean-steps.ts");
+    const cleaned = await cleanSteps(steps);
+    return { steps: cleaned, cleaned: cleaned !== steps };
+  } catch (err) {
+    console.error("Step cleanup failed", err);
+    return { steps, cleaned: false };
+  }
+}
+
+export function validSteps(value) {
+  if (!Array.isArray(value) || value.length > MAX_STEPS) return null;
+  if (!value.every((s) => typeof s === "string")) return null;
+  const steps = value.map((s) => s.trim()).filter(Boolean);
+  return steps.join("\n").length <= MAX_STEP_CHARS ? steps : null;
+}
+
+// Supabase has already checked the token's signature (verify_jwt). The
+// public anon key is also a valid token, so make sure a person is signed in;
+// this keeps strangers from spending the Claude credits.
+export function isSignedInUser(req) {
+  const auth = req.headers.get("authorization") || "";
+  const token = auth.replace(/^Bearer\s+/i, "");
+  const part = token.split(".")[1];
+  if (!part) return false;
+  try {
+    const payload = JSON.parse(atob(part.replace(/-/g, "+").replace(/_/g, "/")));
+    return payload.role === "authenticated" && typeof payload.sub === "string";
+  } catch {
+    return false;
+  }
+}
+
 export async function handleRequest(req) {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
   if (req.method !== "POST") return json({ error: "Use POST" }, 405);
+  if (!isSignedInUser(req)) return json({ error: "Sign in first" }, 401);
+
+  let body;
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: "Bad request" }, 400);
+  }
+
+  // Steps that the bookmark already read from the page.
+  if (body && body.instructions !== undefined) {
+    const steps = validSteps(body.instructions);
+    if (!steps) return json({ error: "Too many or invalid steps" }, 400);
+    const result = await maybeCleanSteps(steps);
+    return json({ instructions: result.steps, cleaned: result.cleaned });
+  }
 
   let url;
   try {
-    const body = await req.json();
-    url = new URL(String(body.url || "").trim()).toString();
+    url = new URL(String((body && body.url) || "").trim()).toString();
   } catch {
     return json({ error: "Paste a full link that starts with https://" }, 400);
   }
@@ -137,6 +197,11 @@ export async function handleRequest(req) {
   try {
     const { html, finalUrl } = await fetchPage(url);
     const result = parseRecipeFromHtml(html, finalUrl);
+    const steps = validSteps(result.recipe.instructions);
+    if (steps) {
+      const cleaned = await maybeCleanSteps(steps);
+      result.recipe.instructions = cleaned.steps;
+    }
     return json({ recipe: result.recipe, found: result.found, warnings: result.warnings });
   } catch (err) {
     if (err instanceof UserError) return json({ error: err.message }, 422);

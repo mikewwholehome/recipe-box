@@ -463,7 +463,7 @@ function bookmarkCard() {
   );
 }
 
-function startImportFromBookmark(encoded) {
+async function startImportFromBookmark(encoded) {
   let data;
   try {
     data = decodeImport(encoded);
@@ -474,6 +474,18 @@ function startImportFromBookmark(encoded) {
   }
   const result = recipeFromNode(data.node, data.url);
   state.draft = { ...blankRecipe(), ...result.recipe, warnings: result.warnings };
+  if (!result.recipe.instructions.length) {
+    location.replace("#/new");
+    return;
+  }
+  render(h("p", { class: "muted center" }, "Tidying up the steps…"));
+  // Same cleanup the importer does for links. Keeps the page's steps if it fails.
+  const { data: cleaned, error } = await supabase.functions.invoke("import-recipe", {
+    body: { instructions: result.recipe.instructions },
+  });
+  if (!error && cleaned && Array.isArray(cleaned.instructions) && state.draft) {
+    state.draft.instructions = cleaned.instructions;
+  }
   location.replace("#/new");
 }
 
