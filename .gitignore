@@ -1,4 +1,27 @@
+# Secrets and local config: never commit these
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*secret*
+*credentials*
+service-account*.json
+supabase/.env*
+supabase/.temp/
+supabase/.branches/
+.supabase/
+.vercel/
+.netlify/
+.wrangler/
+.claude/settings.local.json
+
+# Local tooling and OS files
 node_modules/
 .DS_Store
-.env
-supabase/.temp/
+Thumbs.db
+*.log
+.vscode/
+.idea/

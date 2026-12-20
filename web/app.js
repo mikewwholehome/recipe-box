@@ -1,8 +1,10 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.120.1";
 import { GOOGLE_SIGN_IN, SUPABASE_ANON_KEY, SUPABASE_URL } from "./config.js";
 import { ScreenAwake, VoiceControl, voiceSupported } from "./voice.js";
 import { bookmarkletCode, decodeImport } from "./bookmarklet.js";
 import { recipeFromNode } from "./recipe-parser.js";
+
+// supabase-js is served from this site (web/vendor), not a third-party CDN.
+const { createClient } = window.supabase;
 
 const configured = !SUPABASE_URL.includes("YOUR-PROJECT") && !SUPABASE_ANON_KEY.startsWith("YOUR-");
 const supabase = configured
