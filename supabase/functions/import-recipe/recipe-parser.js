@@ -98,8 +98,6 @@ export function findRecipeNode(data, depth = 0) {
   return null;
 }
 
-
-
 // Lines that are just a list label rather than a real step.
 function splitTextBlock(text) {
   return cleanText(text)
@@ -137,7 +135,6 @@ export function normalizeIngredients(value) {
     .map((item) => oneLine(item))
     .filter(Boolean);
 }
-
 
 // Build a recipe from a schema.org Recipe node. Only the ingredients and
 // instructions are taken; the title, description, photo and video are left
