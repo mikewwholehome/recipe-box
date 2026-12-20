@@ -472,7 +472,7 @@ function startImportFromBookmark(encoded) {
     navigate("#/add");
     return;
   }
-  const result = recipeFromNode(data.node, data.url, data.meta || {});
+  const result = recipeFromNode(data.node, data.url);
   state.draft = { ...blankRecipe(), ...result.recipe, warnings: result.warnings };
   location.replace("#/new");
 }
@@ -560,6 +560,7 @@ function viewEditor(recipe, { isNew }) {
       form,
     ),
   );
+  if (isNew && !recipe.title) form.title.focus();
 }
 
 async function viewEdit(id) {

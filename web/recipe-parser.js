@@ -98,53 +98,7 @@ export function findRecipeNode(data, depth = 0) {
   return null;
 }
 
-// "PT1H15M" -> "1 hr 15 min"
-export function formatDuration(value) {
-  if (!value) return "";
-  const text = String(value).trim();
-  const m = /^P(?:(\d+(?:\.\d+)?)D)?(?:T(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?)?$/i
-    .exec(text);
-  if (!m) return oneLine(text);
-  let minutes = (parseFloat(m[1] || "0") * 24 * 60) + (parseFloat(m[2] || "0") * 60) +
-    parseFloat(m[3] || "0") + (parseFloat(m[4] || "0") / 60);
-  minutes = Math.round(minutes);
-  if (minutes <= 0) return "";
-  const days = Math.floor(minutes / 1440);
-  const hours = Math.floor((minutes % 1440) / 60);
-  const mins = minutes % 60;
-  const parts = [];
-  if (days) parts.push(`${days} day${days > 1 ? "s" : ""}`);
-  if (hours) parts.push(`${hours} hr`);
-  if (mins) parts.push(`${mins} min`);
-  return parts.join(" ");
-}
 
-function pickImage(value) {
-  for (const item of asArray(value)) {
-    if (typeof item === "string" && item.trim()) return item.trim();
-    if (item && typeof item === "object") {
-      const url = item.url || item.contentUrl || item["@id"];
-      if (typeof url === "string" && url.trim() && !url.startsWith("#")) return url.trim();
-    }
-  }
-  return "";
-}
-
-function pickYield(value) {
-  const items = asArray(value).map((v) => oneLine(v)).filter(Boolean);
-  if (!items.length) return "";
-  // Prefer the most descriptive one ("4 servings" over "4").
-  const descriptive = items.find((v) => /[a-z]/i.test(v));
-  return descriptive || items[0];
-}
-
-function pickAuthor(value) {
-  for (const item of asArray(value)) {
-    if (typeof item === "string") return oneLine(item);
-    if (item && typeof item === "object" && item.name) return oneLine(item.name);
-  }
-  return "";
-}
 
 // Lines that are just a list label rather than a real step.
 function splitTextBlock(text) {
@@ -184,76 +138,37 @@ export function normalizeIngredients(value) {
     .filter(Boolean);
 }
 
-function metaContent(html, key) {
-  const patterns = [
-    new RegExp(`<meta[^>]+(?:property|name)=["']${key}["'][^>]*content=["']([^"']*)["']`, "i"),
-    new RegExp(`<meta[^>]+content=["']([^"']*)["'][^>]*(?:property|name)=["']${key}["']`, "i"),
-  ];
-  for (const re of patterns) {
-    const m = re.exec(html);
-    if (m) return oneLine(m[1]);
-  }
-  return "";
-}
 
-function resolveUrl(maybeRelative, base) {
-  if (!maybeRelative) return "";
-  try {
-    return new URL(maybeRelative, base).toString();
-  } catch {
-    return "";
-  }
-}
-
-// Build a recipe from a schema.org Recipe node. `meta` holds the page's
-// Open Graph tags and title, used when the node lacks a field.
-export function recipeFromNode(node, sourceUrl, meta = {}) {
+// Build a recipe from a schema.org Recipe node. Only the ingredients and
+// instructions are taken; the title, description, photo and video are left
+// out on purpose, so the person names the recipe themselves.
+export function recipeFromNode(node, sourceUrl) {
   const warnings = [];
+  const ingredients = node && typeof node === "object"
+    ? normalizeIngredients(node.recipeIngredient || node.ingredients)
+    : [];
+  const instructions = node && typeof node === "object" ? normalizeInstructions(node.recipeInstructions) : [];
   if (!node || typeof node !== "object") {
-    warnings.push(
-      "This page doesn't include standard recipe data, so only the title and photo were filled in. " +
-        "Paste the ingredients and steps in yourself.",
-    );
-    return {
-      found: false,
-      warnings,
-      recipe: {
-        title: oneLine(meta.ogTitle || meta.title || ""),
-        description: oneLine(meta.ogDescription || ""),
-        image_url: resolveUrl(meta.ogImage || "", sourceUrl),
-        source_url: sourceUrl,
-        servings: "",
-        prep_time: "",
-        cook_time: "",
-        total_time: "",
-        ingredients: [],
-        instructions: [],
-        notes: "",
-      },
-    };
+    warnings.push("This page doesn't include standard recipe data. Paste the ingredients and steps in yourself.");
+  } else {
+    if (!ingredients.length) warnings.push("No ingredients were found on the page.");
+    if (!instructions.length) warnings.push("No instructions were found on the page.");
   }
-
-  const ingredients = normalizeIngredients(node.recipeIngredient || node.ingredients);
-  const instructions = normalizeInstructions(node.recipeInstructions);
-  if (!ingredients.length) warnings.push("No ingredients were found on the page.");
-  if (!instructions.length) warnings.push("No instructions were found on the page.");
-
-  const author = pickAuthor(node.author);
   return {
-    found: true,
+    found: Boolean(node && typeof node === "object"),
     warnings,
     recipe: {
-      title: oneLine(node.name || node.headline) || oneLine(meta.ogTitle || meta.title || ""),
-      description: cleanText(node.description),
-      image_url: resolveUrl(pickImage(node.image) || meta.ogImage || "", sourceUrl),
+      title: "",
+      description: "",
+      image_url: "",
       source_url: sourceUrl,
-      servings: pickYield(node.recipeYield || node.yield),
-      prep_time: formatDuration(node.prepTime),
-      cook_time: formatDuration(node.cookTime),
-      total_time: formatDuration(node.totalTime),
+      servings: "",
+      prep_time: "",
+      cook_time: "",
+      total_time: "",
       ingredients,
       instructions,
-      notes: author ? `Recipe by ${author}` : "",
+      notes: "",
     },
   };
 }
@@ -265,11 +180,5 @@ export function parseRecipeFromHtml(html, sourceUrl) {
     node = findRecipeNode(block);
     if (node) break;
   }
-  const titleTag = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html);
-  return recipeFromNode(node, sourceUrl, {
-    title: titleTag ? titleTag[1] : "",
-    ogTitle: metaContent(html, "og:title"),
-    ogImage: metaContent(html, "og:image"),
-    ogDescription: metaContent(html, "og:description") || metaContent(html, "description"),
-  });
+  return recipeFromNode(node, sourceUrl);
 }

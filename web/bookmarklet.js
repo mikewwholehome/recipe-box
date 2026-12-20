@@ -40,19 +40,11 @@ function grabRecipe(appUrl) {
     node = find(data, 0);
     if (node) break;
   }
-  const keep = [
-    "@type", "name", "headline", "description", "image", "recipeYield", "yield", "prepTime", "cookTime",
-    "totalTime", "recipeIngredient", "ingredients", "recipeInstructions", "author",
-  ];
-  const slim = node ? Object.fromEntries(keep.filter((k) => node[k] !== undefined).map((k) => [k, node[k]])) : null;
-  const meta = (p) => {
-    const el = document.querySelector('meta[property="' + p + '"],meta[name="' + p + '"]');
-    return el ? el.content : "";
-  };
   const payload = {
     url: location.href,
-    node: slim,
-    meta: { title: document.title, ogTitle: meta("og:title"), ogImage: meta("og:image"), ogDescription: meta("og:description") },
+    node: node
+      ? { recipeIngredient: node.recipeIngredient || node.ingredients, recipeInstructions: node.recipeInstructions }
+      : null,
   };
   location.href = appUrl + "#/import/" + encodeURIComponent(JSON.stringify(payload));
 }

@@ -7,10 +7,11 @@ Android, laptops and tablets.
 ## What it does
 
 - **Import from a link.** Paste a recipe URL (or use Chrome's Share menu once
-  the app is installed) and it pulls the title, photo, servings, times,
-  ingredients and steps from the schema.org Recipe data most recipe sites
-  publish. You review and fix anything before saving. Pages without that data
-  fill in the title and photo, and you paste the rest.
+  the app is installed) and it pulls only the ingredients and instructions
+  from the schema.org Recipe data (JSON-LD) most recipe sites publish. The
+  title, description, photo and video are deliberately ignored; you name the
+  recipe yourself. Sites that refuse server requests can be saved with the
+  "Save to Recipe Box" bookmark, which reads the same data in your browser.
 - **Friends and groups.** Create a group, send the invite link, and friends
   sign in with their email. Everyone in a group sees the recipes shared with
   it. Only the person who added a recipe can edit or delete it; everyone else
