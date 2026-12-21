@@ -126,7 +126,13 @@ async function loadRecipes() {
     .select("id,title,image_url,source_url,owner_id,group_id,total_time,ingredients,created_at")
     .order("created_at", { ascending: false });
   if (error) throw error;
-  return data || [];
+  // Alphabetical by title, ignoring case and accents; untitled recipes go last.
+  return (data || []).sort((a, b) => {
+    const ta = (a.title || "").trim();
+    const tb = (b.title || "").trim();
+    if (!ta || !tb) return ta ? -1 : tb ? 1 : 0;
+    return ta.localeCompare(tb, undefined, { sensitivity: "base", numeric: true });
+  });
 }
 
 async function loadNames(ids) {
