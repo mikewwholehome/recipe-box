@@ -188,3 +188,13 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
   display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
   padding: 10px 0; border-top: 1px solid var(--line);
 }
+
+.link-button {
+  background: none;
+  border: 0;
+  padding: 0.25rem 0;
+  color: var(--accent, #b4532a);
+  text-decoration: underline;
+  font: inherit;
+  cursor: pointer;
+}

@@ -1,7 +1,7 @@
 // Service worker: lets the app install on Android and open quickly.
 // Pages and code come from the network first, with a saved copy as backup.
 // Recipe data (Supabase) is never cached here.
-const CACHE = "recipe-box-v4";
+const CACHE = "recipe-box-v5";
 const SHELL = ["./", "index.html", "styles.css", "app.js", "voice.js", "bookmarklet.js", "recipe-parser.js", "config.js", "manifest.webmanifest", "icons/icon.svg", "vendor/supabase-2.120.1.js"];
 
 self.addEventListener("install", (event) => {

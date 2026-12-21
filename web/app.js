@@ -209,6 +209,40 @@ function viewSignIn(message) {
     if (error) status.textContent = errorMessage(error);
   });
 
+  const passwordForm = h("form", { class: "stack", hidden: true },
+    h("label", {}, "Email",
+      h("input", { name: "email", type: "email", autocomplete: "email", required: true, placeholder: "you@example.com" }),
+    ),
+    h("label", {}, "Password",
+      h("input", { name: "password", type: "password", autocomplete: "current-password", required: true }),
+    ),
+    h("button", { class: "btn btn-primary", type: "submit" }, "Sign in"),
+  );
+  passwordForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const button = passwordForm.querySelector("button");
+    button.disabled = true;
+    status.textContent = "Signing in…";
+    const { error } = await supabase.auth.signInWithPassword({
+      email: passwordForm.email.value.trim(),
+      password: passwordForm.password.value,
+    });
+    button.disabled = false;
+    status.textContent = error ? "That email and password didn't match. You can also use the email link." : "";
+  });
+
+  const switchLink = h("button", { class: "link-button", type: "button" }, "Sign in with a password instead");
+  switchLink.addEventListener("click", () => {
+    const usePassword = passwordForm.hidden;
+    passwordForm.hidden = !usePassword;
+    emailForm.hidden = usePassword;
+    codeForm.hidden = true;
+    status.textContent = "";
+    switchLink.textContent = usePassword ? "Email me a sign-in link instead" : "Sign in with a password instead";
+  });
+  const passwordHint = h("p", { class: "muted small" },
+    "Passwords are optional. Sign in with the email link once, then set one on the Friends page.");
+
   const google = GOOGLE_SIGN_IN
     ? h("button", {
       class: "btn btn-google",
@@ -229,7 +263,10 @@ function viewSignIn(message) {
       google ? h("div", { class: "divider" }, "or") : null,
       emailForm,
       codeForm,
+      passwordForm,
       status,
+      switchLink,
+      passwordHint,
     ),
   );
 }
@@ -947,6 +984,21 @@ async function viewGroups() {
     toast(error ? errorMessage(error) : "Name saved.");
   });
 
+  const passwordForm = h("form", { class: "inline-form" },
+    h("label", {}, "Password (optional, for signing in without the email link)",
+      h("input", { name: "password", type: "password", autocomplete: "new-password", minlength: 8, maxlength: 72, required: true })),
+    h("button", { class: "btn btn-ghost btn-small", type: "submit" }, "Set password"),
+  );
+  passwordForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const { error } = await supabase.auth.updateUser({ password: passwordForm.password.value });
+    if (error) toast(errorMessage(error));
+    else {
+      passwordForm.reset();
+      toast("Password set. You can now sign in with your email and password.");
+    }
+  });
+
   const createForm = h("form", { class: "inline-form" },
     h("label", {}, "New group name", h("input", { name: "name", placeholder: "Family, Cooking club…", maxlength: 80, required: true })),
     h("button", { class: "btn btn-primary btn-small", type: "submit" }, "Create group"),
@@ -1025,6 +1077,7 @@ async function viewGroups() {
         h("h1", {}, "Friends & groups"),
         h("p", { class: "muted" }, "Everyone in a group can see the recipes shared with it and copy them to their own collection. Only the person who added a recipe can change it."),
         nameForm,
+        passwordForm,
       ),
       pendingCard(pending),
       ...groupCards,
