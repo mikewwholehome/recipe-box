@@ -108,6 +108,100 @@ function navigate(hash) {
   else location.hash = hash;
 }
 
+// ------------------------------------------------------------------- photos
+
+const PHOTO_BUCKET = "recipe-photos";
+const PHOTO_URL_TTL = 7 * 86400; // seconds a signed photo link stays valid
+const PHOTO_CACHE_KEY = "photoUrls";
+
+// Shrink a phone photo to at most 1200px on its long side as a JPEG, so
+// each upload is roughly 100-250 KB instead of several MB.
+async function shrinkPhoto(file, maxSide = 1200, quality = 0.8) {
+  let source;
+  try {
+    source = await createImageBitmap(file, { imageOrientation: "from-image" });
+  } catch {
+    source = await new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error("That file doesn't look like a photo."));
+      img.src = URL.createObjectURL(file);
+    });
+  }
+  const w = source.width || source.naturalWidth;
+  const hgt = source.height || source.naturalHeight;
+  const scale = Math.min(1, maxSide / Math.max(w, hgt));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(w * scale);
+  canvas.height = Math.round(hgt * scale);
+  canvas.getContext("2d").drawImage(source, 0, 0, canvas.width, canvas.height);
+  if (source.close) source.close();
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+  if (!blob) throw new Error("Couldn't read that photo.");
+  return blob;
+}
+
+async function uploadPhoto(file) {
+  const blob = await shrinkPhoto(file);
+  const path = `${state.user.id}/${crypto.randomUUID()}.jpg`;
+  const { error } = await supabase.storage.from(PHOTO_BUCKET)
+    .upload(path, blob, { contentType: "image/jpeg", cacheControl: "31536000", upsert: false });
+  if (error) throw error;
+  return path;
+}
+
+function isOwnPhoto(path) {
+  return Boolean(path) && path.startsWith(`${state.user.id}/`);
+}
+
+async function deleteOwnPhoto(path) {
+  if (!isOwnPhoto(path)) return;
+  await supabase.storage.from(PHOTO_BUCKET).remove([path]);
+  const cache = readPhotoCache();
+  delete cache[path];
+  writePhotoCache(cache);
+}
+
+function readPhotoCache() {
+  try {
+    return JSON.parse(localStorage.getItem(PHOTO_CACHE_KEY) || "{}") || {};
+  } catch {
+    return {};
+  }
+}
+
+function writePhotoCache(cache) {
+  try {
+    localStorage.setItem(PHOTO_CACHE_KEY, JSON.stringify(cache));
+  } catch {
+    // storage full or blocked; links just won't be reused
+  }
+}
+
+// Private photos are shown through signed links. Links are reused until a
+// day before they expire, so the browser can cache the images.
+async function photoUrls(paths) {
+  const wanted = [...new Set(paths.filter(Boolean))];
+  const cache = readPhotoCache();
+  const now = Date.now();
+  for (const key of Object.keys(cache)) if (cache[key].exp < now) delete cache[key];
+  const missing = wanted.filter((p) => !cache[p] || cache[p].exp - now < 86400000);
+  if (missing.length) {
+    const { data } = await supabase.storage.from(PHOTO_BUCKET).createSignedUrls(missing, PHOTO_URL_TTL);
+    for (const item of data || []) {
+      if (item.signedUrl && !item.error) cache[item.path] = { url: item.signedUrl, exp: now + PHOTO_URL_TTL * 1000 };
+    }
+    writePhotoCache(cache);
+  }
+  const out = {};
+  for (const p of wanted) if (cache[p]) out[p] = cache[p].url;
+  return out;
+}
+
+function recipeImage(r, urls) {
+  return (r.image_path && urls[r.image_path]) || safeUrl(r.image_url);
+}
+
 // --------------------------------------------------------------- data layer
 
 async function loadProfileAndGroups() {
@@ -123,7 +217,7 @@ async function loadProfileAndGroups() {
 async function loadRecipes() {
   const { data, error } = await supabase
     .from("recipes")
-    .select("id,title,image_url,source_url,owner_id,group_id,total_time,ingredients,created_at")
+    .select("id,title,image_url,image_path,source_url,owner_id,group_id,total_time,ingredients,created_at")
     .order("created_at", { ascending: false });
   if (error) throw error;
   // Alphabetical by title, ignoring case and accents; untitled recipes go last.
@@ -391,7 +485,10 @@ async function viewLibrary() {
     render(h("p", { class: "error" }, errorMessage(err)));
     return;
   }
-  const names = await loadNames(recipes.map((r) => r.owner_id));
+  const [names, urls] = await Promise.all([
+    loadNames(recipes.map((r) => r.owner_id)),
+    photoUrls(recipes.map((r) => r.image_path)),
+  ]);
 
   if (state.filter !== "all" && state.filter !== "mine" && !state.groups.some((g) => g.id === state.filter)) {
     state.filter = "all";
@@ -456,7 +553,7 @@ async function viewLibrary() {
     list.replaceChildren(
       ...shown.map((r) => {
         const mine = r.owner_id === state.user.id;
-        const img = safeUrl(r.image_url);
+        const img = recipeImage(r, urls);
         return h("a", { href: `#/r/${r.id}`, class: "recipe-card" },
           img
             ? h("img", { src: img, alt: "", loading: "lazy", referrerpolicy: "no-referrer", onerror: (e) => e.target.remove() })
@@ -502,7 +599,7 @@ async function viewLibrary() {
 
 function blankRecipe() {
   return {
-    title: "", description: "", image_url: "", source_url: "", servings: "", prep_time: "",
+    title: "", description: "", image_url: "", image_path: null, source_url: "", servings: "", prep_time: "",
     cook_time: "", total_time: "", ingredients: [], instructions: [], notes: "",
     group_id: state.groups.length === 1 ? state.groups[0].id : null,
   };
@@ -656,6 +753,63 @@ function viewEditor(recipe, { isNew }) {
     ),
   );
 
+  // Photo: an uploaded file (image_path) wins over a pasted link (image_url).
+  const originalPath = recipe.image_path || null;
+  let photoPath = originalPath;
+  const uploadedThisVisit = new Set();
+  const preview = h("img", { class: "photo-preview", alt: "", hidden: true, onerror: (e) => { e.target.hidden = true; } });
+  const photoStatus = h("span", { class: "muted small", role: "status" });
+  const fileInput = h("input", { type: "file", accept: "image/*", hidden: true });
+  const uploadBtn = h("button", { class: "btn btn-ghost btn-small", type: "button", onclick: () => fileInput.click() });
+  const removeBtn = h("button", { class: "btn btn-ghost btn-small danger", type: "button" }, "Remove photo");
+  const showPhoto = async () => {
+    uploadBtn.textContent = photoPath ? "Change photo" : "Upload photo";
+    removeBtn.hidden = !photoPath;
+    if (!photoPath) {
+      preview.hidden = true;
+      preview.removeAttribute("src");
+      return;
+    }
+    const urls = await photoUrls([photoPath]);
+    if (urls[photoPath]) {
+      preview.src = urls[photoPath];
+      preview.hidden = false;
+    }
+  };
+  fileInput.addEventListener("change", async () => {
+    const file = fileInput.files && fileInput.files[0];
+    fileInput.value = "";
+    if (!file) return;
+    uploadBtn.disabled = true;
+    photoStatus.textContent = "Uploading…";
+    try {
+      const path = await uploadPhoto(file);
+      uploadedThisVisit.add(path);
+      if (photoPath && uploadedThisVisit.has(photoPath)) deleteOwnPhoto(photoPath);
+      photoPath = path;
+      photoStatus.textContent = "";
+      await showPhoto();
+    } catch (err) {
+      photoStatus.textContent = errorMessage(err);
+    }
+    uploadBtn.disabled = false;
+  });
+  removeBtn.addEventListener("click", () => {
+    if (photoPath && uploadedThisVisit.has(photoPath)) deleteOwnPhoto(photoPath);
+    photoPath = null;
+    showPhoto();
+  });
+  const discardUnsaved = () => {
+    for (const p of uploadedThisVisit) if (p !== originalPath) deleteOwnPhoto(p);
+  };
+  const photoBlock = h("div", { class: "photo-field" },
+    h("span", { class: "label" }, "Photo"),
+    preview,
+    h("div", { class: "actions" }, uploadBtn, removeBtn, photoStatus),
+    fileInput,
+  );
+  showPhoto();
+
   const form = h("form", { class: "stack editor" },
     warnings.length ? h("div", { class: "notice" }, ...warnings.map((w) => h("p", {}, w))) : null,
     field("Title", "title", { required: true, maxlength: 300 }),
@@ -671,12 +825,13 @@ function viewEditor(recipe, { isNew }) {
       "One step per line. Start a line with # for a heading."),
     area("Description", "description", recipe.description || "", 3),
     area("Notes", "notes", recipe.notes || "", 3),
-    field("Photo link", "image_url", { type: "url", inputmode: "url" }),
+    photoBlock,
+    field("Or a photo link from the web", "image_url", { type: "url", inputmode: "url" }),
     field("Original recipe link", "source_url", { type: "url", inputmode: "url" }),
     h("label", {}, "Who can see it", shareSelect),
     h("div", { class: "actions" },
       h("button", { class: "btn btn-primary", type: "submit" }, isNew ? "Save recipe" : "Save changes"),
-      h("button", { class: "btn btn-ghost", type: "button", onclick: () => history.back() }, "Cancel"),
+      h("button", { class: "btn btn-ghost", type: "button", onclick: () => { discardUnsaved(); history.back(); } }, "Cancel"),
     ),
   );
 
@@ -695,6 +850,7 @@ function viewEditor(recipe, { isNew }) {
       description: form.description.value.trim(),
       notes: form.notes.value.trim(),
       image_url: form.image_url.value.trim(),
+      image_path: photoPath,
       source_url: form.source_url.value.trim(),
       group_id: form.group_id.value || null,
     };
@@ -711,6 +867,10 @@ function viewEditor(recipe, { isNew }) {
       toast(errorMessage(result.error));
       return;
     }
+    // The old photo is no longer used by this recipe; delete it if it's ours
+    // and it isn't the one a copy points at.
+    if (originalPath && originalPath !== photoPath && !isNew) deleteOwnPhoto(originalPath);
+    uploadedThisVisit.clear();
     state.draft = null;
     toast("Saved.");
     location.replace(`#/r/${result.data.id}`);
@@ -886,6 +1046,7 @@ async function viewRecipe(id) {
             const { error: delError } = await supabase.from("recipes").delete().eq("id", r.id);
             if (delError) toast(errorMessage(delError));
             else {
+              deleteOwnPhoto(r.image_path);
               toast("Deleted.");
               navigate("#/");
             }
@@ -928,7 +1089,7 @@ async function viewRecipe(id) {
     r.total_time && `Total: ${r.total_time}`,
   ].filter(Boolean);
 
-  const img = safeUrl(r.image_url);
+  const img = recipeImage(r, await photoUrls([r.image_path]));
   const source = safeUrl(r.source_url);
   body.append(...[
     img ? h("img", { class: "hero", src: img, alt: "", referrerpolicy: "no-referrer", onerror: (e) => e.target.remove() }) : null,
