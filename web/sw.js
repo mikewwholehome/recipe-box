@@ -1,11 +1,11 @@
 // Service worker: lets the app install on Android and open quickly.
 // Pages and code come from the network first, with a saved copy as backup.
 // Recipe data (Supabase) is never cached here.
-const CACHE = "recipe-box-v7";
+const CACHE = "recipe-box-v8";
 const SHELL = ["./", "index.html", "styles.css", "app.js", "voice.js", "bookmarklet.js", "recipe-parser.js", "config.js", "manifest.webmanifest", "icons/icon.svg", "vendor/supabase-2.120.1.js"];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (event) => {
@@ -24,7 +24,10 @@ self.addEventListener("fetch", (event) => {
   if (!sameOrigin) return;
 
   event.respondWith(
-    fetch(req)
+    // "no-cache" asks GitHub whether the file changed (cheap when it hasn't),
+    // so updates show up the next time the app opens instead of up to 10
+    // minutes later.
+    fetch(req.url, { cache: "no-cache", credentials: "same-origin" })
       .then((res) => {
         if (res.ok) {
           const copy = res.clone();
